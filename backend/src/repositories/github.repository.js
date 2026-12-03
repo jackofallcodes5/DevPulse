@@ -1,5 +1,6 @@
 const { pool } = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
+const { encryptToken, decryptToken } = require('../utils/crypto');
 
 // ── GitHub Account ────────────────────────────────────────
 
@@ -14,10 +15,26 @@ const findAccountByUserId = async (userId) => {
     login: r.login,
     name: r.name,
     avatarUrl: r.avatar_url,
-    accessToken: r.access_token,
+    accessToken: decryptToken(r.access_token),
     tokenScope: r.token_scope,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+  };
+};
+
+const findAccountById = async (id) => {
+  const [rows] = await pool.execute('SELECT * FROM github_accounts WHERE id = ?', [id]);
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: r.id,
+    userId: r.user_id,
+    githubId: r.github_id,
+    login: r.login,
+    name: r.name,
+    avatarUrl: r.avatar_url,
+    accessToken: decryptToken(r.access_token),
+    tokenScope: r.token_scope,
   };
 };
 
@@ -32,12 +49,13 @@ const findAccountByGithubId = async (githubId) => {
     login: r.login,
     name: r.name,
     avatarUrl: r.avatar_url,
-    accessToken: r.access_token,
+    accessToken: decryptToken(r.access_token),
     tokenScope: r.token_scope,
   };
 };
 
 const upsertAccount = async (userId, githubData) => {
+  const encryptedToken = encryptToken(githubData.accessToken);
   const existing = await findAccountByUserId(userId);
   if (existing) {
     await pool.execute(
@@ -48,7 +66,7 @@ const upsertAccount = async (userId, githubData) => {
         githubData.login,
         githubData.name || null,
         githubData.avatarUrl || null,
-        githubData.accessToken,
+        encryptedToken,
         githubData.tokenScope || null,
         userId,
       ]
@@ -67,7 +85,7 @@ const upsertAccount = async (userId, githubData) => {
       githubData.login,
       githubData.name || null,
       githubData.avatarUrl || null,
-      githubData.accessToken,
+      encryptedToken,
       githubData.tokenScope || null,
     ]
   );
@@ -115,6 +133,35 @@ const findReposByAccount = async (githubAccountId) => {
 const findRepoById = async (id) => {
   const [rows] = await pool.execute('SELECT * FROM github_repositories WHERE id = ?', [id]);
   return mapRepo(rows[0]);
+};
+
+const findRepoWithWorkspace = async (id) => {
+  const [rows] = await pool.execute(
+    `SELECT gr.*, p.name as project_name, p.workspace_id as workspace_id
+     FROM github_repositories gr
+     LEFT JOIN projects p ON gr.project_id = p.id
+     WHERE gr.id = ?`,
+    [id]
+  );
+  if (rows.length === 0) return null;
+  const repo = mapRepo(rows[0]);
+  repo.workspaceId = rows[0].workspace_id || null;
+  return repo;
+};
+
+const findReposByWorkspace = async (workspaceId) => {
+  const [rows] = await pool.execute(
+    `SELECT gr.*, p.name as project_name, p.workspace_id as workspace_id
+     FROM github_repositories gr
+     JOIN projects p ON gr.project_id = p.id
+     WHERE p.workspace_id = ?
+     ORDER BY gr.name ASC`,
+    [workspaceId]
+  );
+  return rows.map((r) => ({
+    ...mapRepo(r),
+    workspaceId: r.workspace_id,
+  }));
 };
 
 const findRepoByGithubId = async (githubId) => {
@@ -345,12 +392,15 @@ const markEventProcessed = async (id) => {
 };
 
 module.exports = {
+  findAccountById,
   findAccountByUserId,
   findAccountByGithubId,
   upsertAccount,
   deleteAccount,
   findReposByAccount,
+  findReposByWorkspace,
   findRepoById,
+  findRepoWithWorkspace,
   findRepoByGithubId,
   findRepoByFullName,
   upsertRepo,

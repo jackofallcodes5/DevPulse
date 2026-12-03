@@ -92,7 +92,7 @@ export const commentAPI = {
 };
 
 export const githubAPI = {
-  getRepositories: () => api.get('/github/repositories'),
+  getRepositories: (params) => api.get('/github/repositories', { params }),
   connectRepo: (repositoryId, projectId) => api.post('/github/repositories/connect', { repositoryId, projectId }),
   disconnectRepo: (id) => api.delete(`/github/repositories/${id}`),
   getCommits: (id, params) => api.get(`/github/repositories/${id}/commits`, { params }),
@@ -124,6 +124,69 @@ export const analyticsAPI = {
 
 export const activityAPI = {
   getByProject: (projectId, params) => api.get(`/activity/project/${projectId}`, { params }),
+};
+
+export const aiAPI = {
+  getStatus: () => api.get('/ai/status'),
+  listConversations: (workspaceId) => api.get('/ai/conversations', { params: { workspaceId } }),
+  createConversation: (data) => api.post('/ai/conversations', data),
+  updateConversation: (id, data) => api.patch(`/ai/conversations/${id}`, data),
+  getConversation: (id, workspaceId) => api.get(`/ai/conversations/${id}`, { params: { workspaceId } }),
+  deleteConversation: (id, workspaceId) => api.delete(`/ai/conversations/${id}`, { params: { workspaceId } }),
+  sendMessage: (id, data) => api.post(`/ai/conversations/${id}/messages`, data),
+  getIndexStatus: (repositoryId, workspaceId) =>
+    api.get(`/ai/repositories/${repositoryId}/index`, { params: { workspaceId } }),
+  indexRepository: (repositoryId, workspaceId) =>
+    api.post(`/ai/repositories/${repositoryId}/index`, { workspaceId }),
+  approveAction: (approvalId, data) => api.post(`/ai/approvals/${approvalId}/approve`, data),
+  rejectAction: (approvalId, workspaceId) =>
+    api.post(`/ai/approvals/${approvalId}/reject`, { workspaceId }),
+
+  streamMessage: async (id, data, { onStatus, onDelta, onDone, onError } = {}) => {
+    const response = await fetch(`${API_BASE_URL}/api/ai/conversations/${id}/stream`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+
+    if (!response.ok || !response.body) {
+      const errJson = await response.json().catch(() => ({}));
+      throw new Error(errJson.message || `Stream request failed (${response.status})`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let currentEvent = 'message';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.trimEnd();
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          const rawData = line.slice(5).trim();
+          try {
+            const parsed = JSON.parse(rawData);
+            if (currentEvent === 'status' && onStatus) onStatus(parsed);
+            else if (currentEvent === 'delta' && onDelta) onDelta(parsed);
+            else if (currentEvent === 'done' && onDone) onDone(parsed);
+            else if (currentEvent === 'error' && onError) onError(parsed);
+          } catch {
+            // ignore malformed partial chunk
+          }
+        }
+      }
+    }
+  },
 };
 
 export default api;

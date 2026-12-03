@@ -45,9 +45,17 @@ const analyticsLimiter = createLimiter({
   message: 'Too many analytics requests, please try again later.',
 });
 
+// AI rate limiter: 30 per minute
+const aiLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: 'Too many AI requests, please slow down.',
+});
+
 module.exports = {
   defaultLimiter,
   authLimiter,
   webhookLimiter,
   analyticsLimiter,
+  aiLimiter,
 };

@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const projectController = require('../controllers/project.controller');
 const { authenticate } = require('../middleware/auth');
-const { requireProjectMember } = require('../middleware/rbac');
+const { requireWorkspaceMember, requireProjectMember } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 const {
   createProjectSchema,
@@ -12,8 +12,8 @@ const {
 
 router.use(authenticate);
 
-router.get('/', projectController.getProjects);
-router.post('/', validate({ body: createProjectSchema }), projectController.createProject);
+router.get('/', requireWorkspaceMember('VIEWER'), projectController.getProjects);
+router.post('/', validate({ body: createProjectSchema }), requireWorkspaceMember('DEVELOPER'), projectController.createProject);
 
 router.get('/:id', requireProjectMember('VIEWER'), projectController.getProjectById);
 router.patch('/:id', requireProjectMember('ADMIN'), validate({ body: updateProjectSchema }), projectController.updateProject);

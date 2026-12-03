@@ -56,6 +56,22 @@ const getRepositoryPullRequests = async (userId, repoId, options) => {
   return githubRepo.findPRsByRepo(repoId, options);
 };
 
+const getWorkspaceRepositories = async (workspaceId) => {
+  return githubRepo.findReposByWorkspace(workspaceId);
+};
+
+const getRepoToken = async (userId, repo) => {
+  const userAccount = await githubRepo.findAccountByUserId(userId);
+  if (userAccount?.accessToken) {
+    return userAccount.accessToken;
+  }
+  const ownerAccount = await githubRepo.findAccountById(repo.githubAccountId);
+  if (ownerAccount?.accessToken) {
+    return ownerAccount.accessToken;
+  }
+  return null;
+};
+
 const getRepositoryBranches = async (userId, repoId) => {
   const repo = await githubRepo.findRepoById(repoId);
   if (!repo) {
@@ -65,17 +81,19 @@ const getRepositoryBranches = async (userId, repoId) => {
     throw err;
   }
 
-  const account = await githubRepo.findAccountByUserId(userId);
-  if (!account) {
+  const token = await getRepoToken(userId, repo);
+  if (!token) {
     return [];
   }
 
   const [owner, name] = repo.fullName.split('/');
-  return githubIntegration.getRepositoryBranches(account.accessToken, owner, name);
+  return githubIntegration.getRepositoryBranches(token, owner, name);
 };
 
 module.exports = {
   getUserRepositories,
+  getWorkspaceRepositories,
+  getRepoToken,
   connectRepository,
   disconnectRepository,
   getRepositoryCommits,

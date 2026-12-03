@@ -3,7 +3,9 @@ const { successResponse } = require('../utils/apiResponse');
 
 const getRepositories = async (req, res, next) => {
   try {
-    const repositories = await githubService.getUserRepositories(req.user.id);
+    const repositories = req.query.workspaceId
+      ? await githubService.getWorkspaceRepositories(req.query.workspaceId)
+      : await githubService.getUserRepositories(req.user.id);
     return successResponse(res, { repositories });
   } catch (err) {
     return next(err);

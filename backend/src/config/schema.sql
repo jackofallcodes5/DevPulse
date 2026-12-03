@@ -317,3 +317,141 @@ CREATE TABLE IF NOT EXISTS incidents (
   INDEX idx_incidents_status (status),
   CONSTRAINT fk_incidents_monitor FOREIGN KEY (monitor_id) REFERENCES monitors(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- DevPulse AI Module Tables
+
+CREATE TABLE IF NOT EXISTS ai_conversations (
+  id VARCHAR(36) PRIMARY KEY,
+  workspace_id VARCHAR(36) NOT NULL,
+  project_id VARCHAR(36),
+  repository_id VARCHAR(36),
+  user_id VARCHAR(36) NOT NULL,
+  title VARCHAR(255) NOT NULL DEFAULT 'New AI Conversation',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_ai_conv_workspace (workspace_id),
+  INDEX idx_ai_conv_repo (repository_id),
+  INDEX idx_ai_conv_user (user_id),
+  CONSTRAINT fk_ai_conv_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ai_conv_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ai_conv_repo FOREIGN KEY (repository_id) REFERENCES github_repositories(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ai_conv_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+  id VARCHAR(36) PRIMARY KEY,
+  conversation_id VARCHAR(36) NOT NULL,
+  role ENUM('USER', 'ASSISTANT', 'SYSTEM', 'TOOL') NOT NULL,
+  content LONGTEXT NOT NULL,
+  sources JSON,
+  tool_calls JSON,
+  metadata JSON,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_ai_msg_conv (conversation_id),
+  INDEX idx_ai_msg_created (created_at),
+  CONSTRAINT fk_ai_msg_conv FOREIGN KEY (conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS repository_indexes (
+  id VARCHAR(36) PRIMARY KEY,
+  repository_id VARCHAR(36) NOT NULL UNIQUE,
+  workspace_id VARCHAR(36) NOT NULL,
+  branch VARCHAR(100) NOT NULL DEFAULT 'main',
+  commit_sha VARCHAR(100),
+  status ENUM('PENDING', 'INDEXING', 'READY', 'FAILED') NOT NULL DEFAULT 'PENDING',
+  embedding_model VARCHAR(100),
+  embedding_dimension INT,
+  file_count INT NOT NULL DEFAULT 0,
+  chunk_count INT NOT NULL DEFAULT 0,
+  error_message TEXT,
+  last_indexed_at DATETIME,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_ri_workspace (workspace_id),
+  INDEX idx_ri_status (status),
+  CONSTRAINT fk_ri_repo FOREIGN KEY (repository_id) REFERENCES github_repositories(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ri_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS repository_files (
+  id VARCHAR(36) PRIMARY KEY,
+  repository_id VARCHAR(36) NOT NULL,
+  workspace_id VARCHAR(36) NOT NULL,
+  file_path VARCHAR(768) NOT NULL,
+  language VARCHAR(50),
+  sha VARCHAR(100),
+  size_bytes INT NOT NULL DEFAULT 0,
+  chunk_count INT NOT NULL DEFAULT 0,
+  last_indexed_at DATETIME,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_rf_repo_path (repository_id, file_path(255)),
+  INDEX idx_rf_repo (repository_id),
+  INDEX idx_rf_workspace (workspace_id),
+  CONSTRAINT fk_rf_repo FOREIGN KEY (repository_id) REFERENCES github_repositories(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rf_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ai_tasks (
+  id VARCHAR(36) PRIMARY KEY,
+  conversation_id VARCHAR(36) NOT NULL,
+  workspace_id VARCHAR(36) NOT NULL,
+  repository_id VARCHAR(36),
+  user_id VARCHAR(36) NOT NULL,
+  intent VARCHAR(100),
+  status ENUM('RUNNING', 'WAITING_APPROVAL', 'COMPLETED', 'FAILED') NOT NULL DEFAULT 'RUNNING',
+  steps_count INT NOT NULL DEFAULT 0,
+  error_message TEXT,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  completed_at DATETIME,
+  INDEX idx_ai_task_conv (conversation_id),
+  INDEX idx_ai_task_ws (workspace_id),
+  INDEX idx_ai_task_status (status),
+  CONSTRAINT fk_ai_task_conv FOREIGN KEY (conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ai_task_ws FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ai_task_repo FOREIGN KEY (repository_id) REFERENCES github_repositories(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ai_task_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ai_tool_executions (
+  id VARCHAR(36) PRIMARY KEY,
+  task_id VARCHAR(36) NOT NULL,
+  tool_name VARCHAR(100) NOT NULL,
+  arguments JSON,
+  result JSON,
+  success TINYINT(1) NOT NULL DEFAULT 1,
+  error_message TEXT,
+  duration_ms INT,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_ai_te_task (task_id),
+  INDEX idx_ai_te_tool (tool_name),
+  CONSTRAINT fk_ai_te_task FOREIGN KEY (task_id) REFERENCES ai_tasks(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ai_approvals (
+  id VARCHAR(36) PRIMARY KEY,
+  task_id VARCHAR(36),
+  conversation_id VARCHAR(36) NOT NULL,
+  workspace_id VARCHAR(36) NOT NULL,
+  repository_id VARCHAR(36) NOT NULL,
+  user_id VARCHAR(36) NOT NULL,
+  action_type VARCHAR(100) NOT NULL DEFAULT 'CREATE_GITHUB_ISSUE',
+  title VARCHAR(512) NOT NULL,
+  description LONGTEXT NOT NULL,
+  target_repo VARCHAR(255) NOT NULL,
+  payload JSON,
+  status ENUM('PENDING', 'APPROVED', 'REJECTED', 'EXECUTED', 'FAILED') NOT NULL DEFAULT 'PENDING',
+  result JSON,
+  decided_by_id VARCHAR(36),
+  decided_at DATETIME,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_ai_app_conv (conversation_id),
+  INDEX idx_ai_app_ws (workspace_id),
+  INDEX idx_ai_app_status (status),
+  CONSTRAINT fk_ai_app_task FOREIGN KEY (task_id) REFERENCES ai_tasks(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ai_app_conv FOREIGN KEY (conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ai_app_ws FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ai_app_repo FOREIGN KEY (repository_id) REFERENCES github_repositories(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ai_app_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

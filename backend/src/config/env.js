@@ -43,6 +43,22 @@ const config = {
   monitoring: {
     concurrency: parseInt(process.env.MONITORING_CONCURRENCY, 10) || 5,
   },
+
+  security: {
+    tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY || '',
+  },
+
+  ai: {
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    geminiEmbeddingModel: process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001',
+    chromaUrl: process.env.VECTOR_DATABASE_URL || 'http://localhost:8000',
+    chromaCollection: process.env.VECTOR_DATABASE_COLLECTION || 'devpulse_repositories',
+    ragTopK: parseInt(process.env.AI_RAG_TOP_K, 10) || 6,
+    ragMinScore: parseFloat(process.env.AI_RAG_MIN_SCORE) || 0.2,
+    maxAgentSteps: parseInt(process.env.AI_MAX_AGENT_STEPS, 10) || 6,
+    toolTimeoutMs: parseInt(process.env.AI_TOOL_TIMEOUT_MS, 10) || 15000,
+  },
 };
 
 const required = ['JWT_SECRET', 'JWT_REFRESH_SECRET'];

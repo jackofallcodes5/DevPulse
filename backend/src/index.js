@@ -21,6 +21,7 @@ if (process.env.NODE_ENV !== 'test') {
   require('./workers/githubEvent.worker');
   require('./workers/monitor.worker');
   require('./workers/notification.worker');
+  require('./workers/aiIndex.worker');
 }
 
 const app = express();

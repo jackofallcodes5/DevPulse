@@ -7,7 +7,8 @@ import Button from '../../../../../components/ui/Button';
 import Badge from '../../../../../components/ui/Badge';
 import EmptyState from '../../../../../components/ui/EmptyState';
 import Modal from '../../../../../components/ui/Modal';
-import { Github, GitCommit, GitPullRequest, Link2 } from 'lucide-react';
+import Link from 'next/link';
+import { Github, GitCommit, GitPullRequest, Link2, Bot } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function GitHubIntegrationPage() {
@@ -135,7 +136,15 @@ export default function GitHubIntegrationPage() {
                 </a>
               </div>
             </div>
-            <Badge variant="ACTIVE">CONNECTED</Badge>
+            <div className="flex items-center space-x-3">
+              <Link href={`/ai?repositoryId=${connectedRepo.id}`}>
+                <Button size="sm" variant="secondary">
+                  <Bot className="w-3.5 h-3.5 mr-1.5 text-purple-400" />
+                  Ask AI
+                </Button>
+              </Link>
+              <Badge variant="ACTIVE">CONNECTED</Badge>
+            </div>
           </Card>
 
           {/* Commits & PRs Grid */}

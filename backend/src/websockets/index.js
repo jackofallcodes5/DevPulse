@@ -1,6 +1,9 @@
 const { Server } = require('socket.io');
 const cookie = require('cookie');
 const { verifyAccessToken } = require('../utils/jwt');
+const workspaceRepo = require('../repositories/workspace.repository');
+const projectRepo = require('../repositories/project.repository');
+const { hasMinRole } = require('../middleware/rbac');
 const config = require('../config/env');
 const logger = require('../utils/logger');
 
@@ -51,11 +54,20 @@ const initializeSocketIO = (server) => {
 
     logger.debug(`Socket connected for user:${userId}`, { socketId: socket.id });
 
-    // Join workspace room
-    socket.on('join:workspace', (workspaceId) => {
-      if (workspaceId) {
+    // Join workspace room (verified membership)
+    socket.on('join:workspace', async (workspaceId) => {
+      if (!workspaceId) return;
+      try {
+        const member = await workspaceRepo.findMember(workspaceId, userId);
+        if (!member) {
+          logger.warn(`Unauthorized socket join:workspace attempt`, { userId, workspaceId });
+          socket.emit('error:unauthorized', { scope: 'workspace', id: workspaceId });
+          return;
+        }
         socket.join(`workspace:${workspaceId}`);
         logger.debug(`Socket ${socket.id} joined workspace:${workspaceId}`);
+      } catch (err) {
+        logger.error('Failed to authorize workspace socket room', { error: err.message });
       }
     });
 
@@ -65,11 +77,29 @@ const initializeSocketIO = (server) => {
       }
     });
 
-    // Join project room
-    socket.on('join:project', (projectId) => {
-      if (projectId) {
+    // Join project room (verified workspace/project membership)
+    socket.on('join:project', async (projectId) => {
+      if (!projectId) return;
+      try {
+        const project = await projectRepo.findById(projectId);
+        if (!project) return;
+        const wsMember = await workspaceRepo.findMember(project.workspaceId, userId);
+        if (!wsMember) {
+          logger.warn(`Unauthorized socket join:project attempt`, { userId, projectId });
+          socket.emit('error:unauthorized', { scope: 'project', id: projectId });
+          return;
+        }
+        const isWsAdmin = hasMinRole(wsMember.role, 'ADMIN');
+        const projMember = await projectRepo.findMember(projectId, userId);
+        if (!isWsAdmin && !projMember) {
+          logger.warn(`Unauthorized socket join:project attempt (not project member)`, { userId, projectId });
+          socket.emit('error:unauthorized', { scope: 'project', id: projectId });
+          return;
+        }
         socket.join(`project:${projectId}`);
         logger.debug(`Socket ${socket.id} joined project:${projectId}`);
+      } catch (err) {
+        logger.error('Failed to authorize project socket room', { error: err.message });
       }
     });
 

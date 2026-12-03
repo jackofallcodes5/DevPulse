@@ -9,7 +9,7 @@ import Modal from '../../../components/ui/Modal';
 import Input from '../../../components/ui/Input';
 import EmptyState from '../../../components/ui/EmptyState';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { projectAPI } from '../../../lib/api';
+import { projectAPI, analyticsAPI, monitorAPI, activityAPI } from '../../../lib/api';
 import { Plus, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -18,6 +18,14 @@ export default function DashboardPage() {
 
   const [projects, setProjects] = useState([]);
   const [activities, setActivities] = useState([]);
+  const [stats, setStats] = useState({
+    openIssues: 0,
+    completedIssues: 0,
+    githubCommits: 0,
+    openPRs: 0,
+    apiUptime: 100,
+    activeIncidents: 0,
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
@@ -28,12 +36,58 @@ export default function DashboardPage() {
   useEffect(() => {
     if (currentWorkspace?.id) {
       setIsLoading(true);
-      projectAPI
-        .getAll(currentWorkspace.id)
-        .then((res) => {
-          if (res.data?.projects) {
-            setProjects(res.data.projects);
+      Promise.all([
+        projectAPI.getAll(currentWorkspace.id),
+        monitorAPI.getAll({ workspaceId: currentWorkspace.id }).catch(() => ({ data: { monitors: [] } })),
+      ])
+        .then(async ([projRes, monRes]) => {
+          const projectList = projRes.data?.projects || [];
+          const monitors = monRes.data?.monitors || [];
+          setProjects(projectList);
+
+          const projectStats = await Promise.all(
+            projectList.slice(0, 10).map((p) =>
+              analyticsAPI.getProject(p.id).catch(() => null)
+            )
+          );
+
+          const activityLists = await Promise.all(
+            projectList.slice(0, 5).map((p) =>
+              activityAPI.getByProject(p.id, { limit: 10 }).catch(() => null)
+            )
+          );
+          const mergedActivities = activityLists
+            .flatMap((res) => res?.data?.activities || [])
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+            .slice(0, 15);
+          setActivities(mergedActivities);
+
+          let openIssues = 0;
+          let completedIssues = 0;
+          let githubCommits = 0;
+          let openPRs = 0;
+
+          for (const res of projectStats) {
+            const a = res?.data?.analytics;
+            if (!a) continue;
+            openIssues += a.issues?.open || 0;
+            completedIssues += a.issues?.completed || 0;
+            githubCommits += a.github?.commits || 0;
+            openPRs += (a.github?.pullRequests || 0) - (a.github?.mergedPullRequests || 0);
           }
+
+          const activeIncidents = monitors.filter((m) => m.checks?.[0] && !m.checks[0].success).length;
+          const upChecks = monitors.filter((m) => !m.checks?.[0] || m.checks[0].success).length;
+          const apiUptime = monitors.length > 0 ? Number(((upChecks / monitors.length) * 100).toFixed(2)) : 100;
+
+          setStats({
+            openIssues,
+            completedIssues,
+            githubCommits,
+            openPRs: Math.max(0, openPRs),
+            apiUptime,
+            activeIncidents,
+          });
         })
         .catch((err) => {
           console.error(err);
@@ -101,16 +155,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Top Metrics Cards */}
-      <DashboardStats
-        stats={{
-          openIssues: projects.reduce((acc, p) => acc + (p._count?.issues || 0), 0),
-          completedIssues: 12,
-          githubCommits: 48,
-          openPRs: 3,
-          apiUptime: 99.98,
-          activeIncidents: 0,
-        }}
-      />
+      <DashboardStats stats={stats} />
 
       {/* Main Grid: Projects & Live Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

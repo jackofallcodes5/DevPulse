@@ -169,17 +169,16 @@ const generateKey = async (workspaceId, name) => {
   if (!base || base.length < 2) base = 'PROJ';
 
   let key = base;
-  let counter = 1;
 
-  while (true) {
+  for (let counter = 1; counter <= 1000; counter++) {
     const [rows] = await pool.execute(
       'SELECT id FROM projects WHERE workspace_id = ? AND project_key = ?',
       [workspaceId, key]
     );
     if (rows.length === 0) return key;
     key = `${base.slice(0, 4)}${counter}`;
-    counter++;
   }
+  return `${base.slice(0, 4)}${Date.now().toString().slice(-4)}`;
 };
 
 module.exports = {

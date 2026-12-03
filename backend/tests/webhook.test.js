@@ -1,9 +1,13 @@
 const request = require('supertest');
 const crypto = require('crypto');
 const { app } = require('../src/index');
+const config = require('../src/config/env');
+const { pool, initializeSchema } = require('../src/config/database');
+const { getRedisClient } = require('../src/config/redis');
 
 describe('GitHub Webhook Endpoint', () => {
-  const secret = process.env.GITHUB_WEBHOOK_SECRET || 'test_webhook_secret';
+  const secret = config.github.webhookSecret || 'test_webhook_secret';
+  const deliveryId = `delivery-${Date.now()}`;
   const payload = {
     ref: 'refs/heads/main',
     commits: [
@@ -24,11 +28,24 @@ describe('GitHub Webhook Endpoint', () => {
       .update(Buffer.from(bodyString))
       .digest('hex');
 
+  beforeAll(async () => {
+    await initializeSchema();
+  });
+
+  afterAll(async () => {
+    await pool.execute('DELETE FROM github_events WHERE delivery_id = ?', [deliveryId]);
+    await pool.end();
+    const redis = getRedisClient();
+    if (redis && redis.status !== 'end') {
+      await redis.quit().catch(() => {});
+    }
+  });
+
   it('should accept valid signature and respond with 200', async () => {
     const res = await request(app)
       .post('/api/webhooks/github')
       .set('X-Hub-Signature-256', validSignature)
-      .set('X-GitHub-Delivery', 'delivery-123')
+      .set('X-GitHub-Delivery', deliveryId)
       .set('X-GitHub-Event', 'push')
       .set('Content-Type', 'application/json')
       .send(payload);
@@ -41,7 +58,7 @@ describe('GitHub Webhook Endpoint', () => {
     const res = await request(app)
       .post('/api/webhooks/github')
       .set('X-Hub-Signature-256', 'sha256=invalid_signature')
-      .set('X-GitHub-Delivery', 'delivery-124')
+      .set('X-GitHub-Delivery', `${deliveryId}-bad`)
       .set('X-GitHub-Event', 'push')
       .set('Content-Type', 'application/json')
       .send(payload);

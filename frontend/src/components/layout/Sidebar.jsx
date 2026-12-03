@@ -12,6 +12,7 @@ import {
   ChevronDown,
   LogOut,
   FolderGit2,
+  Bot,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import { useAuthStore } from '@/stores/authStore';
@@ -38,7 +39,8 @@ export default function Sidebar({ workspaces = [], currentWorkspace, onSelectWor
 
   const navItems = [
     { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
-    { label: 'Projects', icon: FolderGit2, href: currentWorkspace ? `/workspace/${currentWorkspace.id}` : '/dashboard' },
+    { label: 'AI Assistant', icon: Bot, href: '/ai' },
+    { label: 'Projects', icon: FolderGit2, href: '/dashboard' },
     { label: 'Notifications', icon: Bell, href: '/notifications' },
     { label: 'Team', icon: Users, href: '/team' },
     { label: 'Settings', icon: Settings, href: '/settings' },

@@ -8,12 +8,14 @@ import Modal from '../../../../../components/ui/Modal';
 import Button from '../../../../../components/ui/Button';
 import EmptyState from '../../../../../components/ui/EmptyState';
 import { useSocket } from '../../../../../lib/socket';
+import { useWorkspaceStore } from '../../../../../stores/workspaceStore';
 import { Activity, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function APIMonitoringPage() {
   const params = useParams();
   const projectId = params.projectId;
+  const currentWorkspace = useWorkspaceStore((s) => s.currentWorkspace);
 
   const [monitors, setMonitors] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -139,7 +141,7 @@ export default function APIMonitoringPage() {
         maxWidth="max-w-md"
       >
         <MonitorForm
-          workspaceId={monitors[0]?.workspaceId || 'ws_default'}
+          workspaceId={monitors[0]?.workspaceId || currentWorkspace?.id || ''}
           projectId={projectId}
           onSubmit={handleCreateMonitor}
           onCancel={() => setCreateModalOpen(false)}

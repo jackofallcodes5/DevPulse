@@ -6,7 +6,7 @@ import { projectAPI } from '../../../../lib/api';
 import Card from '../../../../components/ui/Card';
 import Button from '../../../../components/ui/Button';
 import Badge from '../../../../components/ui/Badge';
-import { KanbanSquare, Github, Activity, BarChart3 } from 'lucide-react';
+import { KanbanSquare, Github, Activity, BarChart3, Bot } from 'lucide-react';
 
 export default function ProjectOverviewPage() {
   const params = useParams();
@@ -105,6 +105,22 @@ export default function ProjectOverviewPage() {
             </div>
             <h3 className="text-base font-bold text-white">Engineering Analytics</h3>
             <p className="text-xs text-gray-400">Charts on resolution rates, commit velocity, and uptime.</p>
+          </Card>
+        </Link>
+
+        <Link
+          href={
+            project.repositories?.[0]?.id
+              ? `/ai?repositoryId=${project.repositories[0].id}`
+              : '/ai'
+          }
+        >
+          <Card hover className="space-y-3">
+            <div className="p-3 bg-indigo-500/10 rounded-xl text-indigo-400 w-fit border border-indigo-500/20">
+              <Bot className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-bold text-white">DevPulse AI Assistant</h3>
+            <p className="text-xs text-gray-400">RAG code Q&amp;A, bug/security review, test generation, and GitHub issue proposals.</p>
           </Card>
         </Link>
       </div>

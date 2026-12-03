@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const issueController = require('../controllers/issue.controller');
 const { authenticate } = require('../middleware/auth');
-const { requireProjectMember } = require('../middleware/rbac');
+const { requireProjectMember, requireIssueAccess } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 const {
   createIssueSchema,
@@ -10,11 +10,10 @@ const {
   issueFiltersSchema,
 } = require('../validators/issue.validators');
 
-router.use(authenticate);
-
 // Project-scoped issue endpoints
 router.get(
   '/projects/:projectId/issues',
+  authenticate,
   requireProjectMember('VIEWER'),
   validate({ query: issueFiltersSchema }),
   issueController.getProjectIssues
@@ -22,20 +21,22 @@ router.get(
 
 router.get(
   '/projects/:projectId/kanban',
+  authenticate,
   requireProjectMember('VIEWER'),
   issueController.getKanbanBoard
 );
 
 router.post(
   '/projects/:projectId/issues',
+  authenticate,
   requireProjectMember('DEVELOPER'),
   validate({ body: createIssueSchema }),
   issueController.createIssue
 );
 
 // Individual issue endpoints
-router.get('/issues/:id', issueController.getIssueById);
-router.patch('/issues/:id', validate({ body: updateIssueSchema }), issueController.updateIssue);
-router.delete('/issues/:id', issueController.deleteIssue);
+router.get('/issues/:id', authenticate, requireIssueAccess('VIEWER'), issueController.getIssueById);
+router.patch('/issues/:id', authenticate, requireIssueAccess('DEVELOPER'), validate({ body: updateIssueSchema }), issueController.updateIssue);
+router.delete('/issues/:id', authenticate, requireIssueAccess('DEVELOPER'), issueController.deleteIssue);
 
 module.exports = router;

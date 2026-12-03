@@ -80,7 +80,7 @@ const register = async ({ name, username, email, password }) => {
 
   const payload = { id: user.id, email: user.email, username: user.username };
   const accessToken = generateAccessToken(payload);
-  const refreshToken = generateRefreshToken(payload);
+  const refreshToken = generateRefreshToken({ ...payload, jti: uuidv4() });
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   await pool.execute(
@@ -114,7 +114,7 @@ const login = async ({ email, password }) => {
 
   const payload = { id: user.id, email: user.email, username: user.username };
   const accessToken = generateAccessToken(payload);
-  const refreshToken = generateRefreshToken(payload);
+  const refreshToken = generateRefreshToken({ ...payload, jti: uuidv4() });
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   await pool.execute(
@@ -166,7 +166,7 @@ const refresh = async (oldRefreshToken) => {
 
   const payload = { id: user.id, email: user.email, username: user.username };
   const newAccessToken = generateAccessToken(payload);
-  const newRefreshToken = generateRefreshToken(payload);
+  const newRefreshToken = generateRefreshToken({ ...payload, jti: uuidv4() });
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   await pool.execute(
@@ -233,7 +233,7 @@ const githubOAuthCallback = async (code, currentUserId = null) => {
 
   const payload = { id: user.id, email: user.email, username: user.username };
   const accessToken = generateAccessToken(payload);
-  const refreshToken = generateRefreshToken(payload);
+  const refreshToken = generateRefreshToken({ ...payload, jti: uuidv4() });
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   await pool.execute(

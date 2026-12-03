@@ -11,9 +11,13 @@
     "lint": "eslint src --ext .js"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.7",
     "argon2": "^0.31.2",
     "axios": "^1.7.7",
     "bullmq": "^5.13.2",
+    "chromadb": "^3.5.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -37,7 +41,8 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "setupFilesAfterFramework": [],
-    "testMatch": ["**/tests/**/*.test.js"]
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ]
   }
 }

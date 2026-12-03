@@ -1,18 +1,32 @@
 const request = require('supertest');
 const { app } = require('../src/index');
-const prisma = require('../src/config/database');
+const { pool, initializeSchema } = require('../src/config/database');
+const { getRedisClient } = require('../src/config/redis');
 
 describe('Auth Endpoints', () => {
   const testUser = {
     name: 'Test Developer',
-    username: 'testdev',
-    email: 'testdev@example.com',
+    username: 'testdev_' + Date.now().toString().slice(-6),
+    email: `testdev_${Date.now()}@example.com`,
     password: 'Password123!',
   };
 
+  beforeAll(async () => {
+    await initializeSchema();
+  });
+
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { email: testUser.email } });
-    await prisma.$disconnect();
+    const [users] = await pool.execute('SELECT id FROM users WHERE email = ?', [testUser.email]);
+    if (users.length > 0) {
+      const userId = users[0].id;
+      await pool.execute('DELETE FROM workspaces WHERE owner_id = ?', [userId]);
+      await pool.execute('DELETE FROM users WHERE id = ?', [userId]);
+    }
+    await pool.end();
+    const redis = getRedisClient();
+    if (redis && redis.status !== 'end') {
+      await redis.quit().catch(() => {});
+    }
   });
 
   describe('POST /api/auth/register', () => {

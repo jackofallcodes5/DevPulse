@@ -43,13 +43,86 @@ const getUserRepositories = async (accessToken) => {
   return response.data;
 };
 
-const getRepositoryCommits = async (accessToken, owner, repo) => {
+const GITHUB_API_TIMEOUT = 15000;
+
+const githubHeaders = (accessToken) => ({
+  Authorization: `Bearer ${accessToken}`,
+  Accept: 'application/vnd.github.v3+json',
+});
+
+const getRepositoryDetails = async (accessToken, owner, repo) => {
+  const response = await axios.get(`https://api.github.com/repos/${owner}/${repo}`, {
+    headers: githubHeaders(accessToken),
+    timeout: GITHUB_API_TIMEOUT,
+  });
+  return response.data;
+};
+
+const getRepositoryTree = async (accessToken, owner, repo, branch = 'main') => {
+  const response = await axios.get(
+    `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}`,
+    {
+      headers: githubHeaders(accessToken),
+      params: { recursive: 1 },
+      timeout: GITHUB_API_TIMEOUT,
+    }
+  );
+  return response.data;
+};
+
+const getFileContent = async (accessToken, owner, repo, filePath, ref = null) => {
+  const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
+  const response = await axios.get(
+    `https://api.github.com/repos/${owner}/${repo}/contents/${encodedPath}`,
+    {
+      headers: githubHeaders(accessToken),
+      params: ref ? { ref } : undefined,
+      timeout: GITHUB_API_TIMEOUT,
+    }
+  );
+  const data = response.data;
+  if (Array.isArray(data)) {
+    throw new Error(`Path "${filePath}" is a directory, not a file`);
+  }
+  const content =
+    data.encoding === 'base64' && data.content
+      ? Buffer.from(data.content, 'base64').toString('utf8')
+      : data.content || '';
+  return {
+    path: data.path,
+    sha: data.sha,
+    size: data.size,
+    htmlUrl: data.html_url,
+    content,
+  };
+};
+
+const getRepositoryIssues = async (accessToken, owner, repo, { state = 'open', perPage = 30 } = {}) => {
+  const response = await axios.get(`https://api.github.com/repos/${owner}/${repo}/issues`, {
+    headers: githubHeaders(accessToken),
+    params: { state, per_page: perPage },
+    timeout: GITHUB_API_TIMEOUT,
+  });
+  return response.data;
+};
+
+const createGitHubIssue = async (accessToken, owner, repo, { title, body, labels = [] }) => {
+  const response = await axios.post(
+    `https://api.github.com/repos/${owner}/${repo}/issues`,
+    { title, body, labels },
+    {
+      headers: githubHeaders(accessToken),
+      timeout: GITHUB_API_TIMEOUT,
+    }
+  );
+  return response.data;
+};
+
+const getRepositoryCommits = async (accessToken, owner, repo, perPage = 50) => {
   const response = await axios.get(`https://api.github.com/repos/${owner}/${repo}/commits`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: 'application/vnd.github.v3+json',
-    },
-    params: { per_page: 50 },
+    headers: githubHeaders(accessToken),
+    params: { per_page: perPage },
+    timeout: GITHUB_API_TIMEOUT,
   });
   return response.data;
 };
@@ -111,6 +184,11 @@ module.exports = {
   exchangeCodeForToken,
   getGitHubUser,
   getUserRepositories,
+  getRepositoryDetails,
+  getRepositoryTree,
+  getFileContent,
+  getRepositoryIssues,
+  createGitHubIssue,
   getRepositoryCommits,
   getRepositoryPullRequests,
   getRepositoryBranches,

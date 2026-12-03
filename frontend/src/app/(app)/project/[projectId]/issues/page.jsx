@@ -53,7 +53,20 @@ export default function IssuesKanbanPage() {
     socket.on('issue:updated', handleIssueUpdated);
     socket.on('issue:deleted', handleIssueDeleted);
 
-    return () => {
+    const filteredColumnsData = Object.entries(columnsData).reduce((acc, [col, list]) => {
+    const q = search.trim().toLowerCase();
+    acc[col] = q
+      ? (list || []).filter(
+          (i) =>
+            i.title?.toLowerCase().includes(q) ||
+            String(i.number).includes(q) ||
+            i.description?.toLowerCase().includes(q)
+        )
+      : list || [];
+    return acc;
+  }, {});
+
+  return () => {
       socket.off('issue:created', handleIssueCreated);
       socket.off('issue:updated', handleIssueUpdated);
       socket.off('issue:deleted', handleIssueDeleted);
@@ -91,6 +104,19 @@ export default function IssuesKanbanPage() {
     setCreateModalOpen(true);
   };
 
+  const filteredColumnsData = Object.entries(columnsData).reduce((acc, [col, list]) => {
+    const q = search.trim().toLowerCase();
+    acc[col] = q
+      ? (list || []).filter(
+          (i) =>
+            i.title?.toLowerCase().includes(q) ||
+            String(i.number).includes(q) ||
+            i.description?.toLowerCase().includes(q)
+        )
+      : list || [];
+    return acc;
+  }, {});
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header & Filter Bar */}
@@ -126,7 +152,7 @@ export default function IssuesKanbanPage() {
         </div>
       ) : (
         <KanbanBoard
-          columnsData={columnsData}
+          columnsData={filteredColumnsData}
           onStatusChange={handleStatusChange}
           onOpenCreate={openCreateModal}
           onSelectIssue={(issue) => router.push(`/project/${projectId}/issues/${issue.id}`)}

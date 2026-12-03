@@ -7,6 +7,12 @@ const logger = require('../utils/logger');
 const handleGitHubWebhook = async (rawBody, signatureHeader, deliveryId, eventType, payload) => {
   // 1. Signature Verification
   const secret = config.github.webhookSecret;
+  if (!secret && process.env.NODE_ENV === 'production') {
+    const err = new Error('GitHub webhook secret is not configured');
+    err.statusCode = 500;
+    err.errorCode = 'WEBHOOK_SECRET_NOT_CONFIGURED';
+    throw err;
+  }
   if (secret) {
     const isValid = verifyWebhookSignature(rawBody, signatureHeader, secret);
     if (!isValid) {

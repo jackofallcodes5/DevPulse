@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { analyticsAPI } from '../../../../../lib/api';
+import { analyticsAPI, monitorAPI } from '../../../../../lib/api';
 import Card from '../../../../../components/ui/Card';
 import { BarChart3 } from 'lucide-react';
 import {
@@ -20,14 +20,24 @@ export default function AnalyticsPage() {
   const projectId = params.projectId;
 
   const [analytics, setAnalytics] = useState(null);
+  const [monitoringAnalytics, setMonitoringAnalytics] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (projectId) {
-      analyticsAPI
-        .getProject(projectId)
-        .then((res) => {
-          if (res.data?.analytics) setAnalytics(res.data.analytics);
+      Promise.all([
+        analyticsAPI.getProject(projectId),
+        monitorAPI.getAll({ projectId }).catch(() => ({ data: { monitors: [] } })),
+      ])
+        .then(async ([projRes, monRes]) => {
+          if (projRes.data?.analytics) setAnalytics(projRes.data.analytics);
+          const firstMonitor = monRes.data?.monitors?.[0];
+          if (firstMonitor) {
+            const monAnalyticsRes = await analyticsAPI.getMonitoring(firstMonitor.id).catch(() => null);
+            if (monAnalyticsRes?.data?.analytics) {
+              setMonitoringAnalytics(monAnalyticsRes.data.analytics);
+            }
+          }
         })
         .catch(console.error)
         .finally(() => setIsLoading(false));
@@ -41,15 +51,10 @@ export default function AnalyticsPage() {
     { name: 'Done', count: analytics?.issues?.byStatus?.DONE || 0, fill: '#10b981' },
   ];
 
-  const responseTimeData = [
-    { time: '12:00', ms: 142 },
-    { time: '12:05', ms: 156 },
-    { time: '12:10', ms: 138 },
-    { time: '12:15', ms: 189 },
-    { time: '12:20', ms: 145 },
-    { time: '12:25', ms: 150 },
-    { time: '12:30', ms: 162 },
-  ];
+  const responseTimeData = (monitoringAnalytics?.recentChecks || []).map((c) => ({
+    time: new Date(c.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    ms: c.responseTimeMs || 0,
+  }));
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -97,16 +102,22 @@ export default function AnalyticsPage() {
                 API Response Time (ms)
               </h3>
               <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={responseTimeData}>
-                    <XAxis dataKey="time" stroke="#64748b" fontSize={12} />
-                    <YAxis stroke="#64748b" fontSize={12} />
-                    <Tooltip
-                      contentStyle={{ background: '#161b2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                    />
-                    <Area type="monotone" dataKey="ms" stroke="#06b6d4" fill="rgba(6,182,212,0.15)" />
-                  </AreaChart>
-                </ResponsiveContainer>
+                {responseTimeData.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-xs text-gray-500 italic">
+                    No monitor check telemetry recorded yet for this project.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={responseTimeData}>
+                      <XAxis dataKey="time" stroke="#64748b" fontSize={12} />
+                      <YAxis stroke="#64748b" fontSize={12} />
+                      <Tooltip
+                        contentStyle={{ background: '#161b2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
+                      />
+                      <Area type="monotone" dataKey="ms" stroke="#06b6d4" fill="rgba(6,182,212,0.15)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </Card>
           </div>
